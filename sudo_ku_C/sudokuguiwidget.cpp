@@ -6,6 +6,7 @@
 SudokuGUIWidget::SudokuGUIWidget(QWidget *parent) : QWidget(parent)
 {
     model = chooseModel();
+    if(model==nullptr) exit(0);
 }
 
 // ask for the size and difficulty (TODO) and generate the model
@@ -16,7 +17,7 @@ SudokuModel* SudokuGUIWidget::chooseModel(){
     bool ok;
     //ask the size of the sudoku
     QString item = QInputDialog::getItem(this, "Sudoku", "Size:", items, 0, false, &ok);
-    if(!ok) exit(0);
+    if(!ok) return nullptr;
 
     sizesqrt=items.indexOf(item)+2;
     size = sizesqrt*sizesqrt;
@@ -41,7 +42,7 @@ void SudokuGUIWidget::paintEvent(QPaintEvent*){
     painter.setFont(font);
 
     //draw lines,col and big square rectangles
-    if(!fixed){
+    if(!fixed && showRect){
         for(int i=0;i<size;++i){
             for(int j=0;j<size;++j){
                 if(selval!=-1 && i==selx && j==sely){
@@ -60,9 +61,9 @@ void SudokuGUIWidget::paintEvent(QPaintEvent*){
     for(int i=0;i<size;++i){
         for(int j=0;j<size;++j){
             //draw same number rectangle & selected case rectangle
-            if((selval!=-1 && (*model)[i][j]->getNumber()==selval && !fixed) || (i==selx && j==sely) || (fixedNumber!=-1 && (*model)[i][j]->getNumber()==fixedNumber)){
+            if((selval!=-1 && (*model)[i][j]->getNumber()==selval && !fixed) || (i==selx && j==sely) || (fixed && selval!=-1 && (*model)[i][j]->getNumber()==selval)){
                 color = QColor({20,130,255});
-                if(i!=selx || j!=sely){
+                if(showErrors && (i!=selx || j!=sely)){
                     for(auto elt: err){//draw error cases
                         if(elt[0]==i && elt[1]==j){
                             color = QColor({255,128,128});
@@ -77,9 +78,11 @@ void SudokuGUIWidget::paintEvent(QPaintEvent*){
                     painter.setPen(QPen(Qt::black, 1));
                 }else{
                     painter.setPen(QPen(Qt::blue, 1));
-                    for(auto elt: err){//draw error numbers in red
-                        if(elt[0]==i && elt[1]==j){
-                            painter.setPen(QPen(Qt::red, 1));
+                    if(showErrors){
+                        for(auto elt: err){//draw error numbers in red
+                            if(elt[0]==i && elt[1]==j){
+                                painter.setPen(QPen(Qt::red, 1));
+                            }
                         }
                     }
                 }
@@ -92,7 +95,7 @@ void SudokuGUIWidget::paintEvent(QPaintEvent*){
                 annot = (*model)[i][j]->getAnnotations();
                 for(int k=0;k<size;++k){
                     if(annot[k]){
-                        if(k==selval || k==fixedNumber){
+                        if(k==selval){
                             painter.setPen(QPen(Qt::blue, 1));
                             font.setBold(true);
                         }else{
@@ -130,18 +133,23 @@ void SudokuGUIWidget::paintEvent(QPaintEvent*){
     for(int i=0;i<size;++i){
         c = model->count(i);
         if(c<size){
+            painter.setPen(QPen(Qt::black, 1));
             if(c>0){
                 a = zero+size*l+l/2+l*(size-c)/size;
                 b = zero+size*l+l/2+l-2-a;
                 painter.fillRect(zero+i*l+1, a, l-3, b,QColor({46,191,255}));
             }
-            if(fixed && fixedNumber==i){
+            if(fixed && selval==i){
                 painter.setPen(QPen(Qt::blue, 3));
                 painter.drawRoundedRect(zero+i*l,zero+size*l+l/2,l-2,l-2,2,2);
                 painter.setPen(QPen(Qt::black, 1));
             }else{
                 painter.drawRoundedRect(zero+i*l,zero+size*l+l/2,l-2,l-2,2,2);
             }
+            painter.drawText(zero+i*l+9,zero+size*l+l/2+22,QString(model->getSymbol(i)));
+        }else{
+            painter.setPen(QPen(Qt::darkGray, 1));
+            painter.drawRoundedRect(zero+i*l,zero+size*l+l/2,l-2,l-2,2,2);
             painter.drawText(zero+i*l+9,zero+size*l+l/2+22,QString(model->getSymbol(i)));
         }
     }
@@ -152,18 +160,18 @@ void SudokuGUIWidget::mousePressEvent(QMouseEvent* e){
     int x = (e->x()-zero)/l;
     int y = (e->y()-zero)/l;
     if(x<size && e->x()>zero && y<size && e->y()>zero){ // select a case in the grid
-        if(fixed && fixedNumber!=-1){// change the value on the selected case
-            changeValue(x,y,fixedNumber);
+        if(fixed && selval!=-1){// change the value on the selected case
+            changeValue(x,y,selval);
         }// change the selected case
         selx = x;
         sely = y;
-        selval = (*model)[x][y]->getNumber();
+        if(!fixed) selval = (*model)[x][y]->getNumber();
     }else if((e->x()<zero+l*size && e->x()>zero && e->y()<zero+l*size+l/2+l-2 && e->y()>zero+l*size+l/2)){ // press a number button
         if((selx>=0 && selx<size && !(*model)[selx][sely]->isFixed()) || fixed) numberPressed(x);
     }else{ // unselect the case
         selx = -1;
         sely = -1;
-        selval = -2;
+        if(!fixed) selval = -1;
     }
     update();
 }
@@ -174,16 +182,16 @@ void SudokuGUIWidget::mouseMoveEvent(QMouseEvent* e){
         int x = (e->x()-zero)/l;
         int y = (e->y()-zero)/l;
         if(x<size && x>=0 && y<size && y>=0){
-            if(fixedNumber!=-1 && (selx!=x || sely!=y)){
-                changeValue(x,y,fixedNumber);
+            if(fixed && selval!=-1 && (selx!=x || sely!=y)){
+                changeValue(x,y,selval);
             }
             selx = x;
             sely = y;
-            selval = (*model)[x][y]->getNumber();
-        }else{
+            if(!fixed) selval = (*model)[x][y]->getNumber();
+        }else{// if the mous is outside the grid
             selx = -1;
             sely = -1;
-            selval = -2;
+            if(!fixed) selval = -1;
         }
         update();
     }
@@ -194,14 +202,14 @@ void SudokuGUIWidget::numberPressed(int n){
     if(!fixed){// change the value on the selected case
         changeValue(selx,sely,n);
     }else{// select a fixed number
-        if(fixedNumber==n){
-            fixedNumber = -1;
+        if(selval==n){
+            selval = -1;
         }else{
-            fixedNumber = n;
+            selval = n;
         }
         selx = -1;
         sely = -1;
-        selval = -2;
+        //selval = -1;
     }
     update();
 }
@@ -253,21 +261,15 @@ void SudokuGUIWidget::keyPressed(QKeyEvent* e){
 
 // change to annotation or back to number
 void SudokuGUIWidget::switchNote(int state){
-    if(state==2) note = true;
-    else note = false;
+    note = state==2;
 }
 
 // change to multifill of cases
 void SudokuGUIWidget::fixNumbers(int state){
-    if(state==2){
-        fixed = true;
-        selx = -1;
-        sely = -1;
-        selval = -2;
-    }else{
-        fixed = false;
-        fixedNumber = -1;
-    }
+    fixed = state==2;
+    selx = -1;
+    sely = -1;
+    selval = -1;
     update();
 }
 
@@ -276,14 +278,17 @@ void SudokuGUIWidget::changeValue(int x, int y, int n){
     if(!note){ //add or remove number
         if((*model)[x][y]->getNumber()==n){ //remove number
             (*model)[x][y]->setNumber(-1);
-            selval = -1;
-        }
-        else{ //add number
+            if(!fixed) selval = -1;
+        }else{ //add number
             (*model)[x][y]->setNumber(n);
             model->removeAnnotations(x,y,n);
-            selval = n;
+            if(!fixed) selval = n;
             if(model->isFull() && model->getErrors().size()==0){ //check if the game is over
-                std::cout<<"bravo"<<std::endl;
+                update();
+                QMessageBox bravo;
+                bravo.setWindowTitle("bravo");
+                bravo.setText("Sudoku completed!");
+                bravo.exec();
             }
         }
     }else{// add/remove annotation
@@ -294,16 +299,48 @@ void SudokuGUIWidget::changeValue(int x, int y, int n){
 }
 
 // launch a new game of sudoku
-void SudokuGUIWidget::newGame(bool){
+bool SudokuGUIWidget::newGame(){
+    SudokuModel* tmpmodel = chooseModel();
+    if(tmpmodel==nullptr) return false;
     delete model;
-
-    model = chooseModel();
+    model = tmpmodel;
 
     selx = -1;
     sely = -1;
-    selval = -2;
+    selval = -1;
     fixed = false;
-    fixedNumber = -1;
     note = false;
+    update();
+    return true;
+}
+
+// reset the current game to zero
+void SudokuGUIWidget::resetGame(bool){
+    for(int i=0;i<size;++i){
+        for(int j=0;j<size;++j){
+            if((*model)[i][j]->getNumber()==-1){
+                for(int k=0;k<size;++k){
+                    if((*model)[i][j]->getAnnotation(k)) (*model)[i][j]->addAnnotation(k);
+                }
+            }else{
+                (*model)[i][j]->setNumber(-1);
+            }
+        }
+    }
+    selx = -1;
+    sely = -1;
+    selval = -1;
+    update();
+}
+
+//toggle the the errors on/off
+void SudokuGUIWidget::showErrorsToggle(bool state){
+    showErrors = state;
+    update();
+}
+
+//toggle the help rectangles for the rows, columns and big square
+void SudokuGUIWidget::showRectanglesToggle(bool state){
+    showRect = state;
     update();
 }

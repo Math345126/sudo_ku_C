@@ -5,6 +5,7 @@
 #include <QPainter>
 #include <QMouseEvent>
 #include <QInputDialog>
+#include <QMessageBox>
 #include <QColor>
 #include "sudokumodel.h"
 #include "sudokugenerator.h"
@@ -16,6 +17,7 @@ public:
     explicit SudokuGUIWidget(QWidget *parent = nullptr);
     ~SudokuGUIWidget();
     void keyPressed(QKeyEvent* e);
+    bool newGame();
 
 protected:
     void paintEvent(QPaintEvent*);
@@ -29,20 +31,23 @@ private:
     SudokuModel* model;
     int selx = -1; //current selected case
     int sely = -1;
-    int selval = -2; //value of the current selected case
+    int selval = -1; //value of the current selected case
     int zero;
     int size;
     int sizesqrt;
-    int l = 30;
+    const int l = 30;
     bool fixed = false;
-    int fixedNumber = -1;
     bool note = false;
     int annotationFontSize;
+    bool showErrors = true;
+    bool showRect = true;
 
 public slots:
     void switchNote(int state);
     void fixNumbers(int state);
-    void newGame(bool);
+    void resetGame(bool);
+    void showErrorsToggle(bool state);
+    void showRectanglesToggle(bool state);
 
 signals:
 

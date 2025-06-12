@@ -321,6 +321,7 @@ int SudokuModel::count(int n){
     return c;
 }
 
+//remove the annotations on the row, col and big square when a number is placed
 void SudokuModel::removeAnnotations(int x,int y,int n){
     for(int i=0;i<size;++i){
         if(cases[x][i]->getAnnotation(n)) cases[x][i]->addAnnotation(n);

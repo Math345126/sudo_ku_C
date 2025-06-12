@@ -20,5 +20,8 @@ protected:
 
 private:
     Ui::SudokuGUIWindow *ui;
+
+public slots:
+    void newGame(bool);
 };
 #endif // SUDOKUGUIWINDOW_H
